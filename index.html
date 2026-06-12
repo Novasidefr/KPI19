@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard Leads & KPI - V19</title>
+  <title>Dashboard Leads & KPI - V21</title>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
     :root{
@@ -259,6 +259,43 @@ async function getAgencyRows(mode='month'){
   }
   return await api(url);
 }
+
+function addPdfKpiRecap(doc, title, total, rdvTotal, resTotal, margin, y){
+  if(y>208){doc.addPage();y=16}
+  const boxW=182, boxH=66;
+  const rateRdv=pct(rdvTotal,total);
+  const rateRes=pct(resTotal,rdvTotal);
+  const rateGlobal=pct(resTotal,total);
+
+  doc.setDrawColor(231,222,210);
+  doc.setFillColor(255,254,252);
+  doc.roundedRect(margin,y,boxW,boxH,3,3,'FD');
+
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(13);
+  doc.setTextColor(8,33,61);
+  doc.text(title,margin+6,y+9);
+
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(10);
+  doc.setTextColor(8,33,61);
+
+  // Textes volontairement sans fleche unicode pour eviter les caracteres illisibles dans certains lecteurs PDF.
+  doc.text(`Leads recus : ${total}`,margin+6,y+21);
+  doc.text(`Rendez-vous pris : ${rdvTotal}`,margin+6,y+30);
+  doc.text(`Signatures / reservations : ${resTotal}`,margin+6,y+39);
+
+  doc.text(`Conversion leads vers RDV : ${rateRdv}%`,margin+6,y+49);
+  doc.text(`Conversion RDV vers signatures : ${rateRes}%`,margin+6,y+58);
+  doc.text(`Conversion leads vers signatures : ${rateGlobal}%`,margin+92,y+58);
+
+  doc.setFontSize(8);
+  doc.setTextColor(96,112,134);
+  doc.text('Recapitulatif automatique genere a partir des donnees enregistrees.',margin+6,y+64);
+  doc.setTextColor(0,0,0);
+  doc.setFont('helvetica','normal');
+  return y+boxH+10;
+}
 async function exportAgencyPDF(mode='month'){
   if(mode==='month'){
     try{await saveAll(false)}catch(e){alert('Impossible de sauvegarder avant export agence : '+e.message);return}
@@ -304,6 +341,7 @@ async function exportAgencyPDF(mode='month'){
     doc.text(`Réservations : ${r.res} (${r.rateRes}%)`,122,y+18);
     y+=41;
   });
+  y=addPdfKpiRecap(doc,'Récap KPI agence',total,rdvTotal,resTotal,margin,y);
   doc.save(`kpi-leads-agence-${mode==='year'?'annee-'+new Date().getFullYear():state.period}.pdf`)
 }
 async function exportPDF(mode='month'){
@@ -317,6 +355,8 @@ async function exportPDF(mode='month'){
   const sourceRows=mode==='year'?await getYearRows():state.rows;
   const rows=getSummaryFromRows(sourceRows);
   const total=rows.reduce((s,r)=>s+Number(r.leads||0),0);
+  const rdvTotal=rows.reduce((s,r)=>s+Number(r.rdv||0),0);
+  const resTotal=rows.reduce((s,r)=>s+Number(r.res||0),0);
   const margin=14;
   let y=16;
   const titlePeriod=mode==='year'?`Année en cours : 01/01/${new Date().getFullYear()} - ${new Date().toLocaleDateString('fr-FR')}`:`Mois sélectionné : ${frMonth(state.period)}`;
@@ -336,6 +376,7 @@ async function exportPDF(mode='month'){
   rows.forEach((r,i)=>{doc.setTextColor(hexToRgb(colorFor(i)).r,hexToRgb(colorFor(i)).g,hexToRgb(colorFor(i)).b);doc.text(`${r.source} : ${r.share}%`,chartX+66,ly);doc.setTextColor(0,0,0);ly+=6;});
   y=chartY+boxH+10;
   rows.forEach(r=>{if(y>250){doc.addPage();y=16}doc.setDrawColor(169,135,83);doc.setFillColor(255,254,252);doc.roundedRect(margin,y,182,30,3,3,'FD');doc.setFontSize(12);doc.text(`${r.source}`,20,y+8);doc.setFontSize(10);doc.text(`Leads : ${r.leads}`,20,y+18);doc.text(`RDV : ${r.rdv} (${r.rateRdv}%)`,72,y+18);doc.text(`Réservations : ${r.res} (${r.rateRes}%)`,122,y+18);y+=37;});
+  y=addPdfKpiRecap(doc,'Récap KPI agent',total,rdvTotal,resTotal,margin,y);
   const clean=(a&&a.name?a.name:'agent').replace(/[^a-z0-9_-]/gi,'-').toLowerCase();
   doc.save(`kpi-leads-${clean}-${mode==='year'?'annee-'+new Date().getFullYear():state.period}.pdf`)
 }
